@@ -57,6 +57,28 @@ Hata devam ederse, SQL Editor içinde `supabase/reset_menu_read_policies.sql` do
 2. `supabase/link_user_profile.sql` dosyasında `CHANGE_ME@example.com`, isim, rol ve restoran slug değerlerini düzenleyin.
 3. Dosyayı SQL Editor içinde çalıştırın.
 
+Birden fazla kullanıcıyı aynı anda bağlamak için `supabase/link_users_profiles_bulk.sql` dosyasındaki sadece `values` bloğunu kendi e-posta ve rollerinizle düzenleyip SQL Editor içinde çalıştırabilirsiniz.
+
+Restoran içi roller:
+
+```text
+restaurant_owner, restaurant_manager, cashier, staff, kitchen, courier
+```
+
+Platform/sistem rolleri:
+
+```text
+super_admin, platform_admin, platform_operator
+```
+
+`platform_operator` restoran çalışanı değildir ve `profile_restaurant_slug` değeri `null` kalmalıdır. Bu rol sadece platform operasyon paneline erişir; sipariş, masa, menü, muhasebe ve kasa akışlarına erişemez.
+
+Canlı projede eski `operator` rolüyle kayıtlı kullanıcı varsa SQL Editor içinde bir kez şunu çalıştırın:
+
+```text
+supabase/rename_operator_to_platform_operator.sql
+```
+
 Eski `supabase/link_admin_profile.sql` dosyası artık sadece geriye dönük yönlendirme notu içerir.
 
 ## 5. Lokal Çalıştırma

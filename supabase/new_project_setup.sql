@@ -21,7 +21,7 @@ create table if not exists public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,
   restaurant_id uuid references public.restaurants(id) on delete set null,
   full_name text,
-  role text not null default 'owner' check (role in ('owner', 'admin', 'cashier', 'kitchen', 'courier', 'operator')),
+  role text not null default 'restaurant_owner' check (role in ('super_admin', 'platform_admin', 'platform_operator', 'restaurant_owner', 'restaurant_manager', 'cashier', 'staff', 'kitchen', 'courier')),
   created_at timestamptz default now(),
   updated_at timestamptz default now()
 );
@@ -174,6 +174,34 @@ create table if not exists public.operator_audit_logs (
   created_at timestamptz default now()
 );
 
+create table if not exists public.platform_support_notes (
+  id uuid primary key default gen_random_uuid(),
+  restaurant_id uuid references public.restaurants(id) on delete set null,
+  author_profile_id uuid references public.profiles(id) on delete set null,
+  note text not null,
+  status text not null default 'open' check (status in ('open', 'reviewing', 'resolved')),
+  created_at timestamptz default now()
+);
+
+create table if not exists public.webhook_retry_queue (
+  id uuid primary key default gen_random_uuid(),
+  integration_event_id uuid references public.integration_events(id) on delete cascade,
+  requested_by_profile_id uuid references public.profiles(id) on delete set null,
+  status text not null default 'queued' check (status in ('queued', 'processing', 'done', 'failed')),
+  created_at timestamptz default now(),
+  processed_at timestamptz
+);
+
+create table if not exists public.platform_error_logs (
+  id uuid primary key default gen_random_uuid(),
+  restaurant_id uuid references public.restaurants(id) on delete set null,
+  source text not null,
+  severity text not null default 'info' check (severity in ('info', 'warning', 'error')),
+  message text not null,
+  metadata jsonb,
+  created_at timestamptz default now()
+);
+
 create or replace function public.update_updated_at_column()
 returns trigger
 language plpgsql
@@ -253,6 +281,9 @@ create index if not exists integration_events_restaurant_id_idx on public.integr
 create index if not exists integration_events_received_at_idx on public.integration_events(received_at);
 create index if not exists operator_audit_logs_operator_profile_id_idx on public.operator_audit_logs(operator_profile_id);
 create index if not exists operator_audit_logs_restaurant_id_idx on public.operator_audit_logs(restaurant_id);
+create index if not exists platform_support_notes_restaurant_id_idx on public.platform_support_notes(restaurant_id);
+create index if not exists webhook_retry_queue_event_id_idx on public.webhook_retry_queue(integration_event_id);
+create index if not exists platform_error_logs_restaurant_id_idx on public.platform_error_logs(restaurant_id);
 
 create or replace function app_private.current_profile_restaurant_id()
 returns uuid
@@ -287,7 +318,9 @@ grant execute on function app_private.current_profile_role() to authenticated;
 
 grant usage on schema public to anon, authenticated;
 grant select on public.restaurants to authenticated;
-grant select, update on public.profiles to authenticated;
+grant select on public.profiles to authenticated;
+revoke update on public.profiles from authenticated;
+grant update (full_name) on public.profiles to authenticated;
 grant select on public.categories to anon;
 grant select on public.products to anon;
 grant select, insert, update, delete on public.categories to authenticated;
@@ -300,6 +333,9 @@ grant select, insert, update, delete on public.consumable_items to authenticated
 grant select, insert, update, delete on public.integration_accounts to authenticated;
 grant select, insert, update, delete on public.integration_events to authenticated;
 grant select, insert on public.operator_audit_logs to authenticated;
+grant select, insert, update on public.platform_support_notes to authenticated;
+grant select, insert, update on public.webhook_retry_queue to authenticated;
+grant select, insert on public.platform_error_logs to authenticated;
 
 alter table public.restaurants enable row level security;
 alter table public.profiles enable row level security;
@@ -313,6 +349,9 @@ alter table public.consumable_items enable row level security;
 alter table public.integration_accounts enable row level security;
 alter table public.integration_events enable row level security;
 alter table public.operator_audit_logs enable row level security;
+alter table public.platform_support_notes enable row level security;
+alter table public.webhook_retry_queue enable row level security;
+alter table public.platform_error_logs enable row level security;
 
 drop policy if exists "Users can read their restaurant" on public.restaurants;
 create policy "Users can read their restaurant"
@@ -320,18 +359,18 @@ on public.restaurants for select
 to authenticated
 using (id = app_private.current_profile_restaurant_id());
 
-drop policy if exists "Operators can read restaurants" on public.restaurants;
-create policy "Operators can read restaurants"
+drop policy if exists "Platform operators can read restaurants" on public.restaurants;
+create policy "Platform operators can read restaurants"
 on public.restaurants for select
 to authenticated
-using (app_private.current_profile_role() = 'operator');
+using (app_private.current_profile_role() in ('super_admin', 'platform_admin', 'platform_operator'));
 
-drop policy if exists "Owners and admins can update their restaurant" on public.restaurants;
-create policy "Owners and admins can update their restaurant"
+drop policy if exists "Restaurant owners and managers can update their restaurant" on public.restaurants;
+create policy "Restaurant owners and managers can update their restaurant"
 on public.restaurants for update
 to authenticated
-using (id = app_private.current_profile_restaurant_id() and app_private.current_profile_role() in ('owner', 'admin'))
-with check (id = app_private.current_profile_restaurant_id() and app_private.current_profile_role() in ('owner', 'admin'));
+using (id = app_private.current_profile_restaurant_id() and app_private.current_profile_role() in ('restaurant_owner', 'restaurant_manager'))
+with check (id = app_private.current_profile_restaurant_id() and app_private.current_profile_role() in ('restaurant_owner', 'restaurant_manager'));
 
 drop policy if exists "Users can read own profile" on public.profiles;
 create policy "Users can read own profile"
@@ -339,11 +378,11 @@ on public.profiles for select
 to authenticated
 using (id = (select auth.uid()));
 
-drop policy if exists "Operators can read profiles" on public.profiles;
-create policy "Operators can read profiles"
+drop policy if exists "Platform operators can read profiles" on public.profiles;
+create policy "Platform operators can read profiles"
 on public.profiles for select
 to authenticated
-using (app_private.current_profile_role() = 'operator');
+using (app_private.current_profile_role() in ('super_admin', 'platform_admin', 'platform_operator'));
 
 drop policy if exists "Users can update own profile" on public.profiles;
 create policy "Users can update own profile"
@@ -574,12 +613,19 @@ on public.consumable_items for delete
 to authenticated
 using (restaurant_id = app_private.current_profile_restaurant_id());
 
-drop policy if exists "Operators can manage integration accounts" on public.integration_accounts;
-create policy "Operators can manage integration accounts"
+drop policy if exists "Platform operators can manage integration accounts" on public.integration_accounts;
+drop policy if exists "Platform operators can read integration accounts" on public.integration_accounts;
+create policy "Platform operators can read integration accounts"
+on public.integration_accounts for select
+to authenticated
+using (app_private.current_profile_role() in ('super_admin', 'platform_admin', 'platform_operator'));
+
+drop policy if exists "Platform admins can manage integration accounts" on public.integration_accounts;
+create policy "Platform admins can manage integration accounts"
 on public.integration_accounts for all
 to authenticated
-using (app_private.current_profile_role() = 'operator')
-with check (app_private.current_profile_role() = 'operator');
+using (app_private.current_profile_role() in ('super_admin', 'platform_admin'))
+with check (app_private.current_profile_role() in ('super_admin', 'platform_admin'));
 
 drop policy if exists "Tenant select integration accounts" on public.integration_accounts;
 create policy "Tenant select integration accounts"
@@ -587,12 +633,19 @@ on public.integration_accounts for select
 to authenticated
 using (restaurant_id = app_private.current_profile_restaurant_id());
 
-drop policy if exists "Operators can manage integration events" on public.integration_events;
-create policy "Operators can manage integration events"
+drop policy if exists "Platform operators can manage integration events" on public.integration_events;
+drop policy if exists "Platform operators can read integration events" on public.integration_events;
+create policy "Platform operators can read integration events"
+on public.integration_events for select
+to authenticated
+using (app_private.current_profile_role() in ('super_admin', 'platform_admin', 'platform_operator'));
+
+drop policy if exists "Platform admins can manage integration events" on public.integration_events;
+create policy "Platform admins can manage integration events"
 on public.integration_events for all
 to authenticated
-using (app_private.current_profile_role() = 'operator')
-with check (app_private.current_profile_role() = 'operator');
+using (app_private.current_profile_role() in ('super_admin', 'platform_admin'))
+with check (app_private.current_profile_role() in ('super_admin', 'platform_admin'));
 
 drop policy if exists "Tenant select integration events" on public.integration_events;
 create policy "Tenant select integration events"
@@ -600,17 +653,37 @@ on public.integration_events for select
 to authenticated
 using (restaurant_id = app_private.current_profile_restaurant_id());
 
-drop policy if exists "Operators can read audit logs" on public.operator_audit_logs;
-create policy "Operators can read audit logs"
+drop policy if exists "Platform operators can read audit logs" on public.operator_audit_logs;
+create policy "Platform operators can read audit logs"
 on public.operator_audit_logs for select
 to authenticated
-using (app_private.current_profile_role() = 'operator');
+using (app_private.current_profile_role() in ('super_admin', 'platform_admin', 'platform_operator'));
 
-drop policy if exists "Operators can insert audit logs" on public.operator_audit_logs;
-create policy "Operators can insert audit logs"
+drop policy if exists "Platform operators can insert audit logs" on public.operator_audit_logs;
+create policy "Platform operators can insert audit logs"
 on public.operator_audit_logs for insert
 to authenticated
-with check (app_private.current_profile_role() = 'operator');
+with check (app_private.current_profile_role() in ('super_admin', 'platform_admin', 'platform_operator'));
+
+drop policy if exists "Platform operators can manage support notes" on public.platform_support_notes;
+create policy "Platform operators can manage support notes"
+on public.platform_support_notes for all
+to authenticated
+using (app_private.current_profile_role() in ('super_admin', 'platform_admin', 'platform_operator'))
+with check (app_private.current_profile_role() in ('super_admin', 'platform_admin', 'platform_operator'));
+
+drop policy if exists "Platform operators can manage webhook retry queue" on public.webhook_retry_queue;
+create policy "Platform operators can manage webhook retry queue"
+on public.webhook_retry_queue for all
+to authenticated
+using (app_private.current_profile_role() in ('super_admin', 'platform_admin', 'platform_operator'))
+with check (app_private.current_profile_role() in ('super_admin', 'platform_admin', 'platform_operator'));
+
+drop policy if exists "Platform operators can read error logs" on public.platform_error_logs;
+create policy "Platform operators can read error logs"
+on public.platform_error_logs for select
+to authenticated
+using (app_private.current_profile_role() in ('super_admin', 'platform_admin', 'platform_operator'));
 
 with demo_restaurant as (
   insert into public.restaurants (name, slug, phone, address, currency)

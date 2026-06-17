@@ -39,7 +39,9 @@ grant execute on function public.current_profile_role() to authenticated;
 
 grant usage on schema public to anon, authenticated;
 grant select on restaurants to authenticated;
-grant select, update on profiles to authenticated;
+grant select on profiles to authenticated;
+revoke update on profiles from authenticated;
+grant update (full_name) on profiles to authenticated;
 grant select on categories to anon;
 grant select on products to anon;
 grant select, insert, update, delete on categories to authenticated;
@@ -56,18 +58,18 @@ on restaurants for select
 to authenticated
 using (id = public.current_profile_restaurant_id());
 
-drop policy if exists "Operators can read restaurants" on restaurants;
-create policy "Operators can read restaurants"
+drop policy if exists "Platform operators can read restaurants" on restaurants;
+create policy "Platform operators can read restaurants"
 on restaurants for select
 to authenticated
-using (public.current_profile_role() = 'operator');
+using (public.current_profile_role() in ('super_admin', 'platform_admin', 'platform_operator'));
 
 drop policy if exists "Users can update their restaurant" on restaurants;
 create policy "Users can update their restaurant"
 on restaurants for update
 to authenticated
-using (id = public.current_profile_restaurant_id() and public.current_profile_role() in ('owner', 'admin'))
-with check (id = public.current_profile_restaurant_id() and public.current_profile_role() in ('owner', 'admin'));
+using (id = public.current_profile_restaurant_id() and public.current_profile_role() in ('restaurant_owner', 'restaurant_manager'))
+with check (id = public.current_profile_restaurant_id() and public.current_profile_role() in ('restaurant_owner', 'restaurant_manager'));
 
 drop policy if exists "Users can read own profile" on profiles;
 create policy "Users can read own profile"
@@ -75,13 +77,13 @@ on profiles for select
 to authenticated
 using (id = (select auth.uid()));
 
-drop policy if exists "Owners and admins can read restaurant profiles" on profiles;
+drop policy if exists "Restaurant owners and managers can read restaurant profiles" on profiles;
 
-drop policy if exists "Operators can read profiles" on profiles;
-create policy "Operators can read profiles"
+drop policy if exists "Platform operators can read profiles" on profiles;
+create policy "Platform operators can read profiles"
 on profiles for select
 to authenticated
-using (public.current_profile_role() = 'operator');
+using (public.current_profile_role() in ('super_admin', 'platform_admin', 'platform_operator'));
 
 drop policy if exists "Users can update own profile" on profiles;
 create policy "Users can update own profile"

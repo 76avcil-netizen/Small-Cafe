@@ -28,6 +28,9 @@ export interface Database {
       integration_accounts: LooseTable;
       integration_events: LooseTable;
       operator_audit_logs: LooseTable;
+      platform_support_notes: LooseTable;
+      webhook_retry_queue: LooseTable;
+      platform_error_logs: LooseTable;
     };
     Views: Record<string, never>;
     Functions: Record<string, never>;
