@@ -4,6 +4,7 @@ import { isSupabaseConfigured } from '../lib/supabaseClient';
 import {
   createConsumable,
   deleteConsumable as deleteSupabaseConsumable,
+  getConsumableErrorMessage,
   getConsumablesByRestaurant,
   updateConsumable as updateSupabaseConsumable,
 } from '../services/consumablesService';
@@ -54,7 +55,7 @@ export const useConsumableStore = create<ConsumableState>((set, get) => ({
         dataSource: 'mock',
         activeRestaurantId: null,
         isLoading: false,
-        error: error instanceof Error ? error.message : 'Sarf kayıtları alınamadı, demo kayıtlar gösteriliyor.',
+        error: getConsumableStoreErrorMessage(error),
       });
     }
   },
@@ -165,3 +166,13 @@ export const useConsumableStore = create<ConsumableState>((set, get) => ({
     }));
   },
 }));
+
+function getConsumableStoreErrorMessage(error: unknown) {
+  const message = error instanceof Error ? error.message : '';
+
+  if (message.includes('PGRST205') || message.includes('schema cache') || message.includes('public.consumable_items')) {
+    return getConsumableErrorMessage(error, 'list');
+  }
+
+  return message || 'Sarf kayıtları alınamadı, demo kayıtlar gösteriliyor.';
+}

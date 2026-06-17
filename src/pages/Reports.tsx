@@ -33,6 +33,7 @@ export function Reports() {
   const maxRevenue = Math.max(...weeklyRevenue.map((item) => item.value), 0);
   const maxCategorySale = Math.max(...categorySales.map((item) => item.value), 0);
   const maxBusyHour = Math.max(...busyHours.map((item) => item.value), 0);
+  const hasWeeklyRevenue = weeklyRevenue.some((item) => item.value > 0);
   const liveEvaluation = useMemo(() => buildLiveEvaluation(safeOrders, expenses, currency), [currency, expenses, safeOrders]);
 
   return (
@@ -68,18 +69,19 @@ export function Reports() {
         </div>
       </section>
 
-      <section className="grid gap-6 lg:grid-cols-2">
-        <ReportCard title="En Çok Satan Ürünler">
-          {topProducts.length > 0 ? (
-            topProducts.map((product) => (
-              <ProgressRow key={product.label} label={product.label} value={product.value} max={Math.max(topProducts[0]?.value ?? 0, 1)} suffix="adet" />
-            ))
-          ) : (
-            <EmptyState>Satış verisi bulunamadı.</EmptyState>
-          )}
-        </ReportCard>
-        <ReportCard title="Kategori Bazlı Satış">
-          {categorySales.length > 0 ? (
+      <section className="grid gap-5 xl:grid-cols-[1fr_0.9fr]">
+        <div className="grid gap-5 lg:grid-cols-2 xl:grid-cols-1">
+          <ReportCard title="En Çok Satan Ürünler" helper="Adet bazlı ürün performansı">
+            {topProducts.length > 0 ? (
+              topProducts.map((product) => (
+                <ProgressRow key={product.label} label={product.label} value={product.value} max={Math.max(topProducts[0]?.value ?? 0, 1)} suffix="adet" />
+              ))
+            ) : (
+              <EmptyState>Satış verisi bulunamadı.</EmptyState>
+            )}
+          </ReportCard>
+          <ReportCard title="Kategori Bazlı Satış" helper="Tahsilat tutarına göre dağılım">
+            {categorySales.length > 0 ? (
               categorySales.map((item) => (
                 <ProgressRow
                   key={item.label}
@@ -91,31 +93,30 @@ export function Reports() {
                   format="currency"
                 />
               ))
-          ) : (
-            <EmptyState>Kategori verisi bulunamadı.</EmptyState>
-          )}
-        </ReportCard>
-        <ReportCard title="Haftalık Ciro">
-          {weeklyRevenue.length > 0 ? (
-            <div className="flex h-48 items-end gap-3">
-              {weeklyRevenue.map((item) => (
-                <div key={item.label} className="flex flex-1 flex-col items-center gap-2">
-                  <div className="w-full rounded-t-xl bg-primary" style={{ height: `${maxRevenue > 0 ? (item.value / maxRevenue) * 100 : 0}%` }} />
-                  <span className="text-xs text-muted">{item.label}</span>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <EmptyState>Ciro verisi bulunamadı.</EmptyState>
-          )}
-        </ReportCard>
-        <ReportCard title="Sipariş Yoğunluğu">
-          {busyHours.length > 0 ? (
-            busyHours.map((item) => <ProgressRow key={item.label} label={item.label} value={item.value} max={Math.max(maxBusyHour, 1)} suffix="sipariş" />)
-          ) : (
-            <EmptyState>Yoğunluk verisi bulunamadı.</EmptyState>
-          )}
-        </ReportCard>
+            ) : (
+              <EmptyState>Kategori verisi bulunamadı.</EmptyState>
+            )}
+          </ReportCard>
+        </div>
+
+        <div className="grid gap-5">
+          <ReportCard title="Haftalık Ciro" helper="Son 7 günün tahsil edilmiş siparişleri">
+            {hasWeeklyRevenue ? (
+              <WeeklyRevenueChart currency={currency} maxRevenue={maxRevenue} weeklyRevenue={weeklyRevenue} />
+            ) : (
+              <EmptyState>Bu hafta için tahsil edilmiş ciro verisi bulunamadı.</EmptyState>
+            )}
+          </ReportCard>
+          <ReportCard title="Sipariş Yoğunluğu" helper="Saat bazlı operasyon dağılımı">
+            {busyHours.length > 0 ? (
+              <div className="max-h-96 space-y-4 overflow-y-auto pr-1">
+                {busyHours.map((item) => <ProgressRow key={item.label} label={item.label} value={item.value} max={Math.max(maxBusyHour, 1)} suffix="sipariş" />)}
+              </div>
+            ) : (
+              <EmptyState>Yoğunluk verisi bulunamadı.</EmptyState>
+            )}
+          </ReportCard>
+        </div>
       </section>
     </div>
   );
@@ -206,15 +207,69 @@ function EvaluationNote({ icon: Icon, title, text, tone }: EvaluationNoteProps) 
 }
 
 function EmptyState({ children }: { children: ReactNode }) {
-  return <p className="rounded-2xl border border-line bg-app p-4 text-center text-sm text-muted">{children}</p>;
+  return (
+    <div className="flex min-h-28 items-center justify-center rounded-2xl border border-dashed border-line bg-app p-5 text-center text-sm leading-6 text-muted">
+      {children}
+    </div>
+  );
 }
 
-function ReportCard({ title, children }: { title: string; children: ReactNode }) {
+function ReportCard({ title, helper, children }: { title: string; helper?: string; children: ReactNode }) {
   return (
-    <article className="rounded-2xl border border-line bg-card p-5 shadow-soft">
-      <h3 className="text-lg font-bold text-white">{title}</h3>
+    <article className="h-full rounded-2xl border border-line bg-card p-5 shadow-soft">
+      <div>
+        <h3 className="text-lg font-bold text-white">{title}</h3>
+        {helper ? <p className="mt-1 text-xs leading-5 text-muted">{helper}</p> : null}
+      </div>
       <div className="mt-5 space-y-4">{children}</div>
     </article>
+  );
+}
+
+function WeeklyRevenueChart({
+  weeklyRevenue,
+  maxRevenue,
+  currency,
+}: {
+  weeklyRevenue: { label: string; value: number }[];
+  maxRevenue: number;
+  currency: AppCurrency;
+}) {
+  return (
+    <div className="space-y-4">
+      <div className="flex h-44 items-end gap-2 rounded-2xl border border-line bg-app px-3 pb-3 pt-5 sm:gap-3">
+        {weeklyRevenue.map((item) => {
+          const height = maxRevenue > 0 ? Math.max(8, (item.value / maxRevenue) * 100) : 0;
+
+          return (
+            <div key={item.label} className="flex h-full min-w-0 flex-1 flex-col justify-end gap-2">
+              <div className="flex flex-1 items-end">
+                <div
+                  aria-label={`${item.label} ciro ${formatCurrency(item.value, currency)}`}
+                  className="w-full rounded-t-lg bg-primary transition"
+                  style={{ height: `${height}%` }}
+                  title={formatCurrency(item.value, currency)}
+                />
+              </div>
+              <span className="truncate text-center text-xs text-muted">{item.label}</span>
+            </div>
+          );
+        })}
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <MiniSummary label="Haftalık toplam" value={formatCurrency(weeklyRevenue.reduce((sum, item) => sum + item.value, 0), currency)} />
+        <MiniSummary label="En yüksek gün" value={formatCurrency(maxRevenue, currency)} />
+      </div>
+    </div>
+  );
+}
+
+function MiniSummary({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-2xl border border-line bg-app p-3">
+      <p className="text-xs text-muted">{label}</p>
+      <strong className="mt-1 block text-sm text-white">{value}</strong>
+    </div>
   );
 }
 

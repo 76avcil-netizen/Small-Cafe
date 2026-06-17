@@ -519,6 +519,21 @@ export function Accounting() {
       return;
     }
 
+    if (!expenseCategory.trim()) {
+      setFormError('Kategori zorunludur.');
+      return;
+    }
+
+    if (!isValidDateInput(expenseDate)) {
+      setFormError('Geçerli bir gider tarihi seçin.');
+      return;
+    }
+
+    if (isFutureDateInput(expenseDate)) {
+      setFormError('Gider tarihi bugünden ileri olamaz.');
+      return;
+    }
+
     setFormError(null);
     setIsSavingExpense(true);
 
@@ -563,6 +578,31 @@ export function Accounting() {
 
     if (!normalizedUnit) {
       setConsumableFormError('Birim zorunludur.');
+      return;
+    }
+
+    if (!consumableCategory.trim()) {
+      setConsumableFormError('Kategori zorunludur.');
+      return;
+    }
+
+    if (!isValidDateInput(consumablePurchaseDate)) {
+      setConsumableFormError('Geçerli bir alım tarihi seçin.');
+      return;
+    }
+
+    if (isFutureDateInput(consumablePurchaseDate)) {
+      setConsumableFormError('Alım tarihi bugünden ileri olamaz.');
+      return;
+    }
+
+    if (consumableExpiryDate && !isValidDateInput(consumableExpiryDate)) {
+      setConsumableFormError('Geçerli bir son kullanım tarihi seçin.');
+      return;
+    }
+
+    if (consumableExpiryDate && isBeforeDateInput(consumableExpiryDate, consumablePurchaseDate)) {
+      setConsumableFormError('Son kullanım tarihi alım tarihinden önce olamaz.');
       return;
     }
 
@@ -722,6 +762,28 @@ function formatExpenseDate(value: string) {
     month: '2-digit',
     year: 'numeric',
   }).format(date);
+}
+
+function isValidDateInput(value: string) {
+  if (!value) {
+    return false;
+  }
+
+  const date = new Date(`${value}T00:00:00`);
+  return !Number.isNaN(date.getTime());
+}
+
+function isFutureDateInput(value: string) {
+  const date = new Date(`${value}T00:00:00`);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  return date.getTime() > today.getTime();
+}
+
+function isBeforeDateInput(value: string, comparisonValue: string) {
+  const date = new Date(`${value}T00:00:00`);
+  const comparisonDate = new Date(`${comparisonValue}T00:00:00`);
+  return date.getTime() < comparisonDate.getTime();
 }
 
 function SummaryTile({ label, value, muted }: { label: string; value: string; muted?: boolean }) {

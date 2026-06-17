@@ -26,7 +26,7 @@ interface NewOrderPayload {
 interface NewOrderModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSubmit: (order: NewOrderPayload) => void;
+  onSubmit: (order: NewOrderPayload) => Promise<void> | void;
 }
 
 export function NewOrderModal(props: NewOrderModalProps) {
@@ -52,6 +52,7 @@ function NewOrderModalContent({ isOpen, onClose, onSubmit }: NewOrderModalProps)
   const [searchTerm, setSearchTerm] = useState('');
   const [cartItems, setCartItems] = useState<OrderItem[]>([]);
   const [formError, setFormError] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
 
   const safeProducts = useMemo(() => (Array.isArray(products) ? products : []), [products]);
 
@@ -94,6 +95,7 @@ function NewOrderModalContent({ isOpen, onClose, onSubmit }: NewOrderModalProps)
     setSearchTerm('');
     setCartItems([]);
     setFormError('');
+    setIsSaving(false);
   }
 
   function handleClose() {
@@ -213,42 +215,70 @@ function NewOrderModalContent({ isOpen, onClose, onSubmit }: NewOrderModalProps)
     return cartItems.find((item) => item.consumableItemId === consumableItemId && item.isComplimentary)?.quantity ?? 0;
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (isSaving) {
+      return;
+    }
+
     const normalizedCustomerName = customerName.trim();
+    const normalizedCustomerPhone = customerPhone.trim();
+    const normalizedDeliveryAddress = deliveryAddress.trim();
+    const invalidItem = cartItems.find((item) => !Number.isFinite(item.quantity) || item.quantity <= 0);
 
     if (orderType !== 'table' && !normalizedCustomerName) {
       setFormError('Müşteri adı gerekli.');
+      return;
+    }
+    if (orderType === 'delivery' && !normalizedCustomerPhone) {
+      setFormError('Paket servis için telefon gerekli.');
       return;
     }
     if (cartItems.length === 0) {
       setFormError('En az bir ürün seçin.');
       return;
     }
+    if (invalidItem) {
+      setFormError('Sepette geçersiz miktarda ürün var.');
+      return;
+    }
     if (orderType === 'table' && (!tableNumber || tableNumber < 1)) {
       setFormError('Masa numarası gerekli.');
       return;
     }
-    if (orderType === 'delivery' && !deliveryAddress.trim()) {
+    if (orderType === 'delivery' && !normalizedDeliveryAddress) {
       setFormError('Paket servis için adres gerekli.');
       return;
     }
+    if (paymentStatus === 'paid' && !paymentMethod) {
+      setFormError('Ödendi seçildiyse ödeme yöntemi gerekli.');
+      return;
+    }
 
-    onSubmit({
-      customerName: normalizedCustomerName || `Masa ${tableNumber}`,
-      customerPhone: customerPhone.trim() || undefined,
-      deliveryAddress: orderType === 'delivery' ? deliveryAddress.trim() : undefined,
-      tableNumber: orderType === 'table' ? tableNumber : undefined,
-      type: orderType,
-      items: cartItems,
-      subtotal: total,
-      total,
-      paymentStatus,
-      paymentMethod: paymentStatus === 'paid' ? paymentMethod : null,
-      note: note.trim() || undefined,
-    });
-    resetForm();
-    onClose();
+    setFormError('');
+    setIsSaving(true);
+
+    try {
+      await onSubmit({
+        customerName: normalizedCustomerName || `Masa ${tableNumber}`,
+        customerPhone: normalizedCustomerPhone || undefined,
+        deliveryAddress: orderType === 'delivery' ? normalizedDeliveryAddress : undefined,
+        tableNumber: orderType === 'table' ? tableNumber : undefined,
+        type: orderType,
+        items: cartItems,
+        subtotal: total,
+        total,
+        paymentStatus,
+        paymentMethod: paymentStatus === 'paid' ? paymentMethod : null,
+        note: note.trim() || undefined,
+      });
+      resetForm();
+      onClose();
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : 'Sipariş oluşturulamadı.');
+    } finally {
+      setIsSaving(false);
+    }
   }
 
   return (
@@ -514,7 +544,7 @@ function NewOrderModalContent({ isOpen, onClose, onSubmit }: NewOrderModalProps)
           <Button type="button" variant="secondary" onClick={handleClose}>
             Vazgeç
           </Button>
-          <Button type="submit">Sipariş Oluştur</Button>
+          <Button disabled={isSaving} type="submit">{isSaving ? 'Oluşturuluyor' : 'Sipariş Oluştur'}</Button>
         </div>
       </form>
     </Modal>

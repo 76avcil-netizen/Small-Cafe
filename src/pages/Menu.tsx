@@ -1,5 +1,6 @@
 import { AlertTriangle, Plus, Search } from 'lucide-react';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { UnauthorizedPanel } from '../components/auth/UnauthorizedPanel';
 import { CategoryTabs } from '../components/menu/CategoryTabs';
 import { ProductCard } from '../components/menu/ProductCard';
 import { ProductModal } from '../components/menu/ProductModal';
@@ -9,6 +10,7 @@ import { Modal } from '../components/ui/Modal';
 import { useAuthStore } from '../store/authStore';
 import { useMenuStore } from '../store/menuStore';
 import type { Category, Product } from '../types';
+import { hasPermission } from '../utils/permissions';
 
 type ProductForm = Omit<Product, 'id' | 'soldCount' | 'createdAt' | 'updatedAt'>;
 
@@ -25,6 +27,7 @@ export function Menu() {
   const deleteProduct = useMenuStore((state) => state.deleteProduct);
   const toggleProductAvailability = useMenuStore((state) => state.toggleProductAvailability);
   const authMode = useAuthStore((state) => state.mode);
+  const role = useAuthStore((state) => state.profile?.role);
   const restaurantId = useAuthStore((state) => state.profile?.restaurantId);
   const [activeCategory, setActiveCategory] = useState<Category>('Tümü');
   const [search, setSearch] = useState('');
@@ -34,10 +37,15 @@ export function Menu() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [actionMessage, setActionMessage] = useState('');
   const [actionError, setActionError] = useState('');
+  const canManageMenu = role ? hasPermission(role, 'restaurant.manage_menu') : false;
 
   useEffect(() => {
+    if (!canManageMenu) {
+      return;
+    }
+
     void loadMenuForRestaurant(authMode === 'supabase' ? restaurantId : null);
-  }, [authMode, loadMenuForRestaurant, restaurantId]);
+  }, [authMode, canManageMenu, loadMenuForRestaurant, restaurantId]);
 
   const safeProducts = useMemo(() => (Array.isArray(products) ? products.filter(Boolean) : []), [products]);
 
@@ -122,6 +130,10 @@ export function Menu() {
     } catch (error) {
       setActionError(error instanceof Error ? error.message : 'Ürün silinemedi.');
     }
+  }
+
+  if (!canManageMenu) {
+    return <UnauthorizedPanel />;
   }
 
   return (

@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { mockCategories } from '../data/mockCategories';
 import { mockProducts } from '../data/mockProducts';
-import { getSafeSupabaseErrorDetails, isSupabaseConfigured } from '../lib/supabaseClient';
+import { getSafeSupabaseErrorDetails, getSupabaseTechnicalErrorDetails, isSupabaseConfigured } from '../lib/supabaseClient';
 import { createCategory, getActiveCategories } from '../services/categoriesService';
 import { createProduct, deleteProduct as deleteSupabaseProduct, getProductsWithCategories, updateProduct as updateSupabaseProduct } from '../services/productsService';
 import type { Product } from '../types';
@@ -227,7 +227,7 @@ function warnSupabaseFetchFailed(error: unknown) {
 
   hasWarnedAboutSupabaseFetch = true;
   console.warn('Supabase fetch failed', {
-    error: getSafeSupabaseErrorDetails(error),
+    error: getSupabaseTechnicalErrorDetails(error),
   });
 }
 

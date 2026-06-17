@@ -1,16 +1,20 @@
 import { CheckCircle2, Clock, Flame, Plus, ReceiptText } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
+import { UnauthorizedPanel } from '../components/auth/UnauthorizedPanel';
 import { NewOrderModal } from '../components/orders/NewOrderModal';
 import { OrderCard } from '../components/orders/OrderCard';
 import { Button } from '../components/ui/Button';
+import { useAuthStore } from '../store/authStore';
 import { useConsumableStore } from '../store/consumableStore';
 import { useOrderStore } from '../store/orderStore';
 import { useSettingsStore } from '../store/settingsStore';
 import { formatCurrency } from '../utils/formatCurrency';
 import { getOrderStatusLabel, orderStatusFilters } from '../utils/orderHelpers';
+import { hasPermission } from '../utils/permissions';
 import type { Order, OrderStatus, PaymentMethod, PaymentStatus } from '../types';
 
 export function Orders() {
+  const role = useAuthStore((state) => state.profile?.role);
   const orders = useOrderStore((state) => state.orders);
   const isLoading = useOrderStore((state) => state.isLoading);
   const error = useOrderStore((state) => state.error);
@@ -23,6 +27,8 @@ export function Orders() {
   const currency = useSettingsStore((state) => state.settings.currency);
   const [activeFilter, setActiveFilter] = useState<OrderStatus | 'all'>('all');
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const canManageOrders = role ? hasPermission(role, 'restaurant.manage_orders') : false;
 
   const safeOrders = useMemo(() => (Array.isArray(orders) ? orders.filter(Boolean) : []), [orders]);
   const statusCounts = useMemo(() => {
@@ -66,19 +72,67 @@ export function Orders() {
         paymentMethod?: PaymentMethod | null;
       },
     ) => {
-      void addOrder(order)
+      setActionError(null);
+      return addOrder(order)
         .then(async () => {
           const complimentaryItems = order.items.filter((item) => item.isComplimentary && item.consumableItemId);
-          await Promise.all(
-            complimentaryItems.map((item) => decrementConsumableQuantity(item.consumableItemId!, item.quantity)),
-          );
+          try {
+            await Promise.all(
+              complimentaryItems.map((item) => decrementConsumableQuantity(item.consumableItemId!, item.quantity)),
+            );
+          } catch (error) {
+            const message = error instanceof Error ? error.message : 'Sipariş oluşturuldu, ikram stok düşümü tamamlanamadı.';
+            setActionError(message);
+          }
         })
         .catch((error) => {
-          console.error('Sipariş veya ikram stok düşümü tamamlanamadı.', error);
+          const message = error instanceof Error ? error.message : 'Sipariş oluşturulamadı.';
+          setActionError(message);
+          throw new Error(message);
         });
     },
     [addOrder, decrementConsumableQuantity],
   );
+
+  const handleStatusChange = useCallback(
+    async (id: string, status: OrderStatus) => {
+      setActionError(null);
+      try {
+        await updateOrderStatus(id, status);
+      } catch (error) {
+        setActionError(error instanceof Error ? error.message : 'Sipariş durumu güncellenemedi.');
+      }
+    },
+    [updateOrderStatus],
+  );
+
+  const handlePaymentChange = useCallback(
+    async (id: string, nextPaymentStatus: PaymentStatus, nextPaymentMethod?: PaymentMethod | null) => {
+      setActionError(null);
+      try {
+        await updateOrderPayment(id, nextPaymentStatus, nextPaymentMethod);
+      } catch (error) {
+        setActionError(error instanceof Error ? error.message : 'Ödeme bilgisi güncellenemedi.');
+      }
+    },
+    [updateOrderPayment],
+  );
+
+  const handleCancelOrder = useCallback(
+    async (id: string) => {
+      setActionError(null);
+      try {
+        await cancelOrder(id);
+      } catch (error) {
+        setActionError(error instanceof Error ? error.message : 'Sipariş iptal edilemedi.');
+      }
+    },
+    [cancelOrder],
+  );
+
+  if (!canManageOrders) {
+    return <UnauthorizedPanel />;
+  }
 
   return (
     <div className="space-y-6">
@@ -99,9 +153,9 @@ export function Orders() {
         </Button>
       </section>
 
-      {error ? (
+      {error || actionError ? (
         <div className="rounded-2xl border border-primary/30 bg-primary/10 px-4 py-3 text-sm text-orange-200">
-          {error}
+          {actionError ?? error}
         </div>
       ) : null}
 
@@ -159,9 +213,9 @@ export function Orders() {
             <OrderCard
               key={order.id}
               order={order}
-              onStatusChange={(id, status) => void updateOrderStatus(id, status)}
-              onPaymentChange={(id, paymentStatus, paymentMethod) => void updateOrderPayment(id, paymentStatus, paymentMethod)}
-              onCancel={(id) => void cancelOrder(id)}
+              onStatusChange={(id, status) => void handleStatusChange(id, status)}
+              onPaymentChange={(id, paymentStatus, paymentMethod) => void handlePaymentChange(id, paymentStatus, paymentMethod)}
+              onCancel={(id) => void handleCancelOrder(id)}
             />
           ))}
         </section>
