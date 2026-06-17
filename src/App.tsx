@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import { AuthGate } from './components/auth/AuthGate';
 import { ProtectedRoute } from './components/auth/ProtectedRoute';
 import { AppLayout } from './components/layout/AppLayout';
+import { AppUpdateNotice } from './components/ui/AppUpdateNotice';
 import { Accounting } from './pages/Accounting';
 import { Dashboard } from './pages/Dashboard';
 import { Delivery } from './pages/Delivery';
@@ -18,6 +19,7 @@ import { getDefaultPathForRole, pagePermissions } from './utils/permissions';
 export default function App() {
   return (
     <AuthGate>
+      <AppUpdateNotice />
       <Routes>
         <Route path="/" element={<HomeRedirect />} />
         <Route path="/login" element={<Login />} />

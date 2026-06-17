@@ -27,10 +27,13 @@ Never use a `service_role` or `sb_secret_` key in this frontend app.
 
 ```bash
 npm ci
+npm test
 npm run build
 ```
 
 The deployable output is `dist/`.
+
+Each deployed build should expose `/version.json`. The VPS deploy script writes this file automatically with the package version, git commit, and build time.
 
 ## Static Hosting
 
@@ -46,17 +49,30 @@ Configure SPA fallback so routes like `/orders` and `/accounting` serve `index.h
 
 ## VPS With Nginx
 
-1. Build the app.
-2. Copy `dist/` to the server, for example `/var/www/restoyonet`.
-3. Use `deploy/nginx-restoyonet.conf` as a starting point.
-4. Replace `your-domain.example` with the production domain.
-5. Put TLS in front of the app before production traffic. If Nginx terminates HTTPS directly, add the certificate paths and enable HSTS only after HTTPS is confirmed to work.
-6. Reload Nginx after testing the config:
+1. Use `deploy/nginx-restoyonet.conf` as a starting point.
+2. Replace `your-domain.example` with the production domain.
+3. Put TLS in front of the app before production traffic. If Nginx terminates HTTPS directly, add the certificate paths and enable HSTS only after HTTPS is confirmed to work.
+4. Deploy with the release script:
+
+```bash
+chmod +x deploy/deploy-vps.sh deploy/rollback-vps.sh
+DEPLOY_TARGET=/var/www/restoyonet ./deploy/deploy-vps.sh
+```
+
+5. If you change Nginx configuration manually, reload Nginx after testing the config:
 
 ```bash
 sudo nginx -t
 sudo systemctl reload nginx
 ```
+
+Rollback to the latest backup:
+
+```bash
+DEPLOY_TARGET=/var/www/restoyonet ./deploy/rollback-vps.sh
+```
+
+More details are in [docs/update-and-release-runbook.md](docs/update-and-release-runbook.md).
 
 ## Verification
 
@@ -67,5 +83,6 @@ After deployment:
 3. Check Menu, Orders, Accounting, and Operator routes for expected data.
 4. Create a test order and move it through status changes.
 5. Confirm no browser console errors appear.
-6. Confirm `/index.html` returns `Cache-Control: no-cache` and built JS/CSS assets return long-lived immutable cache headers.
-7. Confirm the response includes `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, and `Permissions-Policy`.
+6. Confirm `/version.json` returns the deployed version metadata.
+7. Confirm `/index.html` returns `Cache-Control: no-cache` and built JS/CSS assets return long-lived immutable cache headers.
+8. Confirm the response includes `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, and `Permissions-Policy`.

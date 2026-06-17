@@ -1,0 +1,13 @@
+{
+  "folders": [
+    {
+      "name": "restaurant-management",
+      "path": "."
+    },
+    {
+      "name": "skills",
+      "path": "../portfolio-assistant/.agents/skills"
+    }
+  ],
+  "settings": {}
+}

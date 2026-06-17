@@ -7,17 +7,20 @@
 - The app is reachable from the Windows browser at `http://localhost`.
 - Supabase Auth and data access are verified from the deployed app.
 - The app remains a static frontend deployment; Supabase provides Auth, database, RLS, and API.
+- Deploy updates can be handled by `deploy/deploy-vps.sh`; rollback can be handled by `deploy/rollback-vps.sh`.
+- The frontend checks `/version.json` and shows a refresh notice when a newer build is published.
 
 ## VPS Deployment Shape
 
 For a standard VPS deployment, keep the same shape used locally:
 
 - Build the app with `npm run build`.
-- Copy `dist/` into `/var/www/restoyonet`.
+- Prefer `deploy/deploy-vps.sh` so tests, build metadata, backup, publish, and Nginx reload happen together.
 - Use `deploy/nginx-restoyonet.conf` as the Nginx site config.
 - Replace `localhost` or `your-domain.example` with the production domain.
 - Add HTTPS before production traffic.
 - Test with `sudo nginx -t` before reloading Nginx.
+- Keep recent backups under `/var/www/restoyonet-backups` so `deploy/rollback-vps.sh` can restore the previous frontend quickly.
 
 ## Managed Supabase vs Self-Hosted Supabase
 
