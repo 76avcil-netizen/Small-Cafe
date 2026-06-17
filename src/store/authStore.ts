@@ -3,7 +3,16 @@ import type { Session, User } from '@supabase/supabase-js';
 import { getSafeSupabaseErrorDetails, isSupabaseConfigured, supabase } from '../lib/supabaseClient';
 import { getCurrentProfile } from '../services/profilesService';
 
-export type AppRole = 'owner' | 'admin' | 'cashier' | 'kitchen' | 'courier' | 'operator';
+export type AppRole =
+  | 'super_admin'
+  | 'platform_admin'
+  | 'platform_operator'
+  | 'restaurant_owner'
+  | 'restaurant_manager'
+  | 'cashier'
+  | 'staff'
+  | 'kitchen'
+  | 'courier';
 export type AuthMode = 'supabase' | 'demo';
 
 export interface AuthProfile {
@@ -23,7 +32,7 @@ interface AuthState {
   profile: AuthProfile | null;
   mode: AuthMode;
   initializeAuth: () => Promise<void>;
-  signIn: (email: string, password: string) => Promise<void>;
+  signIn: (email: string, password: string, expectedRoleForTest?: AppRole) => Promise<void>;
   signInDemo: (role?: AppRole) => void;
   signOut: () => Promise<void>;
 }
@@ -31,18 +40,39 @@ interface AuthState {
 const demoSessionKey = 'restoyonet-demo-auth';
 
 const demoProfiles: Record<AppRole, AuthProfile> = {
-  owner: {
+  super_admin: {
+    id: 'demo-super-admin',
+    email: 'superadmin@restoyonet.local',
+    fullName: 'Super Admin',
+    role: 'super_admin',
+    restaurantId: null,
+  },
+  platform_admin: {
+    id: 'demo-platform-admin',
+    email: 'platformadmin@restoyonet.local',
+    fullName: 'Platform Yöneticisi',
+    role: 'platform_admin',
+    restaurantId: null,
+  },
+  platform_operator: {
+    id: 'demo-platform-operator',
+    email: 'platform@restoyonet.local',
+    fullName: 'Platform Operatörü',
+    role: 'platform_operator',
+    restaurantId: null,
+  },
+  restaurant_owner: {
     id: 'demo-owner',
     email: 'yonetici@restoyonet.local',
     fullName: 'Yönetici Hesabı',
-    role: 'owner',
+    role: 'restaurant_owner',
     restaurantId: 'demo-restaurant',
   },
-  admin: {
+  restaurant_manager: {
     id: 'demo-admin',
     email: 'admin@restoyonet.local',
-    fullName: 'Admin Kullanıcı',
-    role: 'admin',
+    fullName: 'Restoran Yöneticisi',
+    role: 'restaurant_manager',
     restaurantId: 'demo-restaurant',
   },
   cashier: {
@@ -50,6 +80,13 @@ const demoProfiles: Record<AppRole, AuthProfile> = {
     email: 'kasa@restoyonet.local',
     fullName: 'Kasa Kullanıcısı',
     role: 'cashier',
+    restaurantId: 'demo-restaurant',
+  },
+  staff: {
+    id: 'demo-staff',
+    email: 'personel@restoyonet.local',
+    fullName: 'Servis Personeli',
+    role: 'staff',
     restaurantId: 'demo-restaurant',
   },
   kitchen: {
@@ -66,22 +103,18 @@ const demoProfiles: Record<AppRole, AuthProfile> = {
     role: 'courier',
     restaurantId: 'demo-restaurant',
   },
-  operator: {
-    id: 'demo-operator',
-    email: 'operator@restoyonet.local',
-    fullName: 'Sistem Operatörü',
-    role: 'operator',
-    restaurantId: null,
-  },
 };
 
 export const roleLabels: Record<AppRole, string> = {
-  owner: 'İşletme Sahibi',
-  admin: 'Yönetici',
+  super_admin: 'Super Admin',
+  platform_admin: 'Platform Yöneticisi',
+  platform_operator: 'Platform Operatörü',
+  restaurant_owner: 'İşletme Sahibi',
+  restaurant_manager: 'Restoran Yöneticisi',
   cashier: 'Kasiyer',
+  staff: 'Personel',
   kitchen: 'Mutfak',
   courier: 'Kurye',
-  operator: 'Operatör',
 };
 
 export const useAuthStore = create<AuthState>((set, get) => ({
@@ -155,7 +188,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       });
     }
   },
-  signIn: async (email, password) => {
+  signIn: async (email, password, expectedRoleForTest) => {
     const normalizedEmail = email.trim();
     if (!normalizedEmail || !password) {
       set({ error: 'Email ve şifre zorunludur.', isLoading: false, session: null, user: null, profile: null });
@@ -166,7 +199,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({ isLoading: true, error: null, session: null, user: null, profile: null, mode: isSupabaseConfigured ? 'supabase' : 'demo' });
 
     if (!isSupabaseConfigured || !supabase) {
-      setDemoAuth('owner', set);
+      setDemoAuth('restaurant_owner', set);
       return;
     }
 
@@ -180,6 +213,19 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
       const user = data.user ?? data.session?.user ?? null;
       const profile = user ? await loadProfile(user) : null;
+      if (profile && expectedRoleForTest && profile.role !== expectedRoleForTest) {
+        await supabase.auth.signOut();
+        set({
+          error: `Bu e-mail mevcut profilde ${roleLabels[profile.role]} rolüne bağlı. ${roleLabels[expectedRoleForTest]} testi için ayrı bir test kullanıcısı kullanın.`,
+          isLoading: false,
+          session: null,
+          user: null,
+          profile: null,
+          mode: 'supabase',
+        });
+        return;
+      }
+
       set({ session: data.session, user, profile, mode: 'supabase', isLoading: false });
     } catch (error) {
       set({
@@ -192,7 +238,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       });
     }
   },
-  signInDemo: (role = 'owner') => {
+  signInDemo: (role = 'restaurant_owner') => {
     setDemoAuth(role, set);
   },
   signOut: async () => {
@@ -212,24 +258,18 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 }));
 
 async function loadProfile(user: User): Promise<AuthProfile> {
-  try {
-    const profile = await getCurrentProfile();
-    return {
-      id: user.id,
-      email: user.email ?? '',
-      fullName: profile?.full_name ?? user.email ?? 'Kullanıcı',
-      role: normalizeRole(profile?.role),
-      restaurantId: profile?.restaurant_id,
-    };
-  } catch {
-    return {
-      id: user.id,
-      email: user.email ?? '',
-      fullName: user.email ?? 'Kullanıcı',
-      role: 'owner',
-      restaurantId: null,
-    };
+  const profile = await getCurrentProfile();
+  if (!profile) {
+    throw new Error('Bu kullanıcı için profil bağlantısı bulunamadı. Supabase profiles kaydını kontrol edin.');
   }
+
+  return {
+    id: user.id,
+    email: user.email ?? '',
+    fullName: profile.full_name ?? user.email ?? 'Kullanıcı',
+    role: normalizeRole(profile.role),
+    restaurantId: profile.restaurant_id,
+  };
 }
 
 function setDemoAuth(role: AppRole, set: (state: Partial<AuthState>) => void) {
@@ -248,6 +288,21 @@ function setDemoAuth(role: AppRole, set: (state: Partial<AuthState>) => void) {
 
 function getStoredDemoAuth() {
   const storedRole = window.localStorage.getItem(demoSessionKey);
+  if (storedRole === 'owner') {
+    window.localStorage.setItem(demoSessionKey, 'restaurant_owner');
+    return { session: null, user: null, profile: demoProfiles.restaurant_owner };
+  }
+
+  if (storedRole === 'admin') {
+    window.localStorage.setItem(demoSessionKey, 'restaurant_manager');
+    return { session: null, user: null, profile: demoProfiles.restaurant_manager };
+  }
+
+  if (storedRole === 'operator') {
+    window.localStorage.setItem(demoSessionKey, 'platform_operator');
+    return { session: null, user: null, profile: demoProfiles.platform_operator };
+  }
+
   if (!isRole(storedRole)) {
     return { session: null, user: null, profile: null };
   }
@@ -256,9 +311,35 @@ function getStoredDemoAuth() {
 }
 
 function normalizeRole(role: unknown): AppRole {
-  return isRole(role) ? role : 'owner';
+  if (role === 'owner') {
+    return 'restaurant_owner';
+  }
+
+  if (role === 'admin') {
+    return 'restaurant_manager';
+  }
+
+  if (role === 'operator') {
+    return 'platform_operator';
+  }
+
+  if (!isRole(role)) {
+    throw new Error('Bu kullanıcı profiline bağlı rol geçersiz. Supabase profiles.role değerini kontrol edin.');
+  }
+
+  return role;
 }
 
 function isRole(value: unknown): value is AppRole {
-  return value === 'owner' || value === 'admin' || value === 'cashier' || value === 'kitchen' || value === 'courier' || value === 'operator';
+  return (
+    value === 'super_admin' ||
+    value === 'platform_admin' ||
+    value === 'platform_operator' ||
+    value === 'restaurant_owner' ||
+    value === 'restaurant_manager' ||
+    value === 'cashier' ||
+    value === 'staff' ||
+    value === 'kitchen' ||
+    value === 'courier'
+  );
 }

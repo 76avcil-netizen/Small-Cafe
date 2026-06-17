@@ -28,7 +28,7 @@ const items = [
   { label: 'Muhasebe', path: '/accounting', icon: Calculator },
   { label: 'Raporlar', path: '/reports', icon: BarChart3 },
   { label: 'Ayarlar', path: '/settings', icon: Settings },
-  { label: 'Operatör', path: '/operator', icon: ShieldCheck },
+  { label: 'Platform', path: '/operator', icon: ShieldCheck },
 ];
 
 interface SidebarProps {

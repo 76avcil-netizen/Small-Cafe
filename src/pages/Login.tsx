@@ -8,7 +8,7 @@ import { roleLabels, useAuthStore, type AppRole } from '../store/authStore';
 import { useSettingsStore } from '../store/settingsStore';
 import { canAccessPath, getDefaultPathForRole } from '../utils/permissions';
 
-const demoRoles: AppRole[] = ['owner', 'cashier', 'kitchen', 'courier', 'operator'];
+const demoRoles: AppRole[] = ['restaurant_owner', 'cashier', 'staff', 'kitchen', 'courier', 'platform_operator'];
 
 export function Login() {
   const location = useLocation();
@@ -20,7 +20,8 @@ export function Login() {
   const authError = useAuthStore((state) => state.error);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [selectedDemoRole, setSelectedDemoRole] = useState<AppRole>('owner');
+  const [selectedDemoRole, setSelectedDemoRole] = useState<AppRole>('restaurant_owner');
+  const [didSelectDemoRole, setDidSelectDemoRole] = useState(false);
   const state = location.state as { from?: unknown } | null;
   const from = typeof state?.from === 'string' ? state.from : '/dashboard';
 
@@ -35,7 +36,7 @@ export function Login() {
     const formPassword = String(formData.get('password') ?? password);
     setEmail(formEmail);
     setPassword(formPassword);
-    void signIn(formEmail, formPassword);
+    void signIn(formEmail, formPassword, didSelectDemoRole ? selectedDemoRole : undefined);
   }
 
   return (
@@ -71,7 +72,7 @@ export function Login() {
           <div>
             <h2 className="text-2xl font-bold">Giriş Yap</h2>
             <p className="mt-2 text-sm leading-6 text-muted">
-              Supabase kullanıcı bilgileriyle giriş yapın veya geliştirme için demo rol seçin.
+              Supabase kullanıcı bilgileriyle giriş yapın veya geliştirme için ayrı demo kullanıcı seçin.
             </p>
           </div>
 
@@ -115,13 +116,13 @@ export function Login() {
 
           <div className="mt-6 border-t border-line pt-5">
             <div className="mb-3 flex items-center justify-between gap-3">
-              <p className="text-sm font-semibold text-stone-200">Demo girişleri</p>
+              <p className="text-sm font-semibold text-stone-200">Demo kullanıcı seçimi</p>
               <span className="rounded-full border border-line bg-app px-3 py-1 text-xs text-muted">
                 {isSupabaseConfigured ? 'Opsiyonel' : 'Supabase kapalı'}
               </span>
             </div>
             <p className="mb-3 text-xs leading-5 text-muted">
-              Rol seçimi yalnızca demo giriş için geçerlidir. Email ve şifreyle girişte Supabase profilinizdeki rol kullanılır.
+              Bu seçim gerçek yetki vermez. Email ve şifreyle girişte rolünüz Supabase `profiles.role` alanından okunur; farklı rol testi için ayrı test e-mail kullanın.
             </p>
             <div className="grid gap-2 sm:grid-cols-2">
               {demoRoles.map((role) => (
@@ -129,7 +130,10 @@ export function Login() {
                   key={role}
                   type="button"
                   variant={selectedDemoRole === role ? 'primary' : 'secondary'}
-                  onClick={() => setSelectedDemoRole(role)}
+                  onClick={() => {
+                    setSelectedDemoRole(role);
+                    setDidSelectDemoRole(true);
+                  }}
                 >
                   {roleLabels[role]}
                 </Button>

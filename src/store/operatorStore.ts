@@ -30,7 +30,7 @@ export const useOperatorStore = create<OperatorState>((set) => ({
         events: mockOperatorEvents,
         auditLogs: mockOperatorAuditLogs,
         dataSource: 'mock',
-        error: 'Supabase yapılandırması geçersiz, demo operatör verileri gösteriliyor.',
+        error: 'Supabase yapılandırması geçersiz, demo platform operasyon verileri gösteriliyor.',
         isLoading: false,
       });
       return;
@@ -61,7 +61,7 @@ export const useOperatorStore = create<OperatorState>((set) => ({
         auditLogs: mockOperatorAuditLogs,
         dataSource: 'mock',
         isLoading: false,
-        error: error instanceof Error ? error.message : 'Operatör verileri alınamadı, demo veriler gösteriliyor.',
+        error: error instanceof Error ? error.message : 'Platform operasyon verileri alınamadı, demo veriler gösteriliyor.',
       });
     }
   },

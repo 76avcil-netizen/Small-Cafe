@@ -6,6 +6,7 @@ import { useExpenseStore } from '../../store/expenseStore';
 import { useMenuStore } from '../../store/menuStore';
 import { useOrderStore } from '../../store/orderStore';
 import { useSettingsStore } from '../../store/settingsStore';
+import { isPlatformRole } from '../../utils/permissions';
 import { Sidebar } from './Sidebar';
 import { Topbar } from './Topbar';
 
@@ -18,7 +19,7 @@ const pageTitles: Record<string, string> = {
   '/accounting': 'Muhasebe',
   '/reports': 'Raporlar',
   '/settings': 'Ayarlar',
-  '/operator': 'Operatör Paneli',
+  '/operator': 'Platform Operatör Paneli',
 };
 
 export function AppLayout() {
@@ -41,7 +42,7 @@ export function AppLayout() {
   }, [settings.theme]);
 
   useEffect(() => {
-    if (profile?.role === 'operator') {
+    if (profile && isPlatformRole(profile.role)) {
       return;
     }
 

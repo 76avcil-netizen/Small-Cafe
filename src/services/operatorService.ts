@@ -7,6 +7,7 @@ import type {
   OperatorIntegrationEvent,
   OperatorRestaurant,
 } from '../types';
+import { maskNullableText, maskSensitiveText } from '../utils/masking';
 
 interface RestaurantRow {
   id: string;
@@ -23,7 +24,7 @@ export async function getOperatorRestaurants(): Promise<OperatorRestaurant[]> {
     .order('created_at', { ascending: false });
 
   if (error) {
-    throw new Error(`Operatör restoranları alınamadı: ${getSafeSupabaseErrorDetails(error)}`);
+    throw new Error(`Platform restoranları alınamadı: ${getSafeSupabaseErrorDetails(error)}`);
   }
 
   return (data ?? []).map(mapRestaurantRow);
@@ -51,7 +52,7 @@ export async function getOperatorAuditLogs(): Promise<OperatorAuditLog[]> {
     .limit(20);
 
   if (error) {
-    throw new Error(`Operatör işlem izleri alınamadı: ${getSafeSupabaseErrorDetails(error)}`);
+    throw new Error(`Platform işlem izleri alınamadı: ${getSafeSupabaseErrorDetails(error)}`);
   }
 
   return (data ?? []).map(mapAuditLogRow);
@@ -60,7 +61,7 @@ export async function getOperatorAuditLogs(): Promise<OperatorAuditLog[]> {
 function mapRestaurantRow(row: RestaurantRow): OperatorRestaurant {
   const profiles = Array.isArray(row.profiles) ? row.profiles : [];
   const integrations = Array.isArray(row.integration_accounts) ? row.integration_accounts.map(mapIntegrationRow) : [];
-  const ownerProfile = profiles.find((profile) => profile.role === 'owner') ?? profiles[0];
+  const ownerProfile = profiles.find((profile) => profile.role === 'restaurant_owner' || profile.role === 'owner') ?? profiles[0];
 
   return {
     id: String(row.id),
@@ -78,9 +79,9 @@ function mapIntegrationRow(row: Record<string, any>): OperatorIntegration {
     restaurantId: String(row.restaurant_id),
     name: String(row.provider ?? 'Entegrasyon'),
     status: normalizeIntegrationStatus(row.status),
-    accountLabel: row.account_label ? String(row.account_label) : undefined,
+    accountLabel: maskNullableText(row.account_label),
     lastCheckedAt: row.last_checked_at ? String(row.last_checked_at) : undefined,
-    lastError: row.last_error ? String(row.last_error) : undefined,
+    lastError: maskNullableText(row.last_error),
   };
 }
 
@@ -90,7 +91,7 @@ function mapIntegrationEventRow(row: Record<string, any>): OperatorIntegrationEv
     restaurantId: row.restaurant_id ? String(row.restaurant_id) : null,
     restaurantName: String(row.restaurants?.name ?? 'Restoran yok'),
     provider: String(row.provider ?? 'Entegrasyon'),
-    title: String(row.summary ?? row.event_type ?? 'Bildirim alındı'),
+    title: maskSensitiveText(row.summary ?? row.event_type ?? 'Bildirim alındı'),
     status: normalizeEventStatus(row.status),
     receivedAt: formatRelativeTime(row.received_at),
   };
@@ -101,12 +102,12 @@ function mapAuditLogRow(row: Record<string, any>): OperatorAuditLog {
 
   return {
     id: String(row.id),
-    operatorName: String(row.profiles?.full_name ?? details.operatorName ?? 'Operatör'),
+    operatorName: String(row.profiles?.full_name ?? details.operatorName ?? 'Platform Operatörü'),
     restaurantName: String(row.restaurants?.name ?? details.restaurantName ?? 'Restoran yok'),
     action: String(row.action ?? 'operator.action'),
     targetType: String(row.target_type ?? 'record'),
     targetId: row.target_id ? String(row.target_id) : undefined,
-    summary: String(details.summary ?? buildAuditSummary(row.action, row.target_type)),
+    summary: maskSensitiveText(details.summary ?? buildAuditSummary(row.action, row.target_type)),
     severity: normalizeAuditSeverity(details.severity, row.action),
     createdAt: formatRelativeTime(row.created_at),
   };

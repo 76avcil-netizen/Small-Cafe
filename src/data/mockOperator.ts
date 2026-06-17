@@ -70,7 +70,7 @@ export const mockOperatorEvents: OperatorIntegrationEvent[] = [
 export const mockOperatorAuditLogs: OperatorAuditLog[] = [
   {
     id: 'audit-1',
-    operatorName: 'Sistem Operatörü',
+    operatorName: 'Platform Operatörü',
     restaurantName: 'Lezzet Büfe',
     action: 'integration.secret_rotated',
     targetType: 'integration_account',
@@ -81,7 +81,7 @@ export const mockOperatorAuditLogs: OperatorAuditLog[] = [
   },
   {
     id: 'audit-2',
-    operatorName: 'Sistem Operatörü',
+    operatorName: 'Platform Operatörü',
     restaurantName: 'Sahil Döner',
     action: 'profile.role_changed',
     targetType: 'profile',

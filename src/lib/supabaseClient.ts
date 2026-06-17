@@ -29,6 +29,63 @@ export function getSupabaseClient() {
 
 export function getSafeSupabaseErrorDetails(error: unknown) {
   const safeError = error as { message?: unknown; code?: unknown; status?: unknown };
+  const message = typeof safeError.message === 'string' ? safeError.message : '';
+  const code = typeof safeError.code === 'string' ? safeError.code : '';
+  const status = typeof safeError.status === 'number' || typeof safeError.status === 'string' ? String(safeError.status) : '';
+
+  if (code === 'PGRST205' || message.includes('schema cache') || message.includes('Could not find the table')) {
+    return 'Gerekli veritabanı tablosu henüz hazır değil. Lütfen kurulum dosyalarını Supabase SQL Editor içinde çalıştırın ve sayfayı yenileyin.';
+  }
+
+  if (code === '42501' || message.toLocaleLowerCase('tr-TR').includes('permission denied')) {
+    return 'Bu işlem için yetkiniz yok. Hesap rolünüzü veya restoran bağlantınızı kontrol edin.';
+  }
+
+  if (code === '23505' || message.includes('duplicate key')) {
+    return 'Bu kayıt zaten mevcut. Farklı bir ad veya numara deneyin.';
+  }
+
+  if (code === '23503' || message.includes('foreign key')) {
+    return 'Bu kayıt bağlı olduğu veri bulunamadığı için kaydedilemedi. Sayfayı yenileyip tekrar deneyin.';
+  }
+
+  if (code === '23502' || message.includes('null value')) {
+    return 'Zorunlu bir bilgi eksik. Formdaki gerekli alanları kontrol edin.';
+  }
+
+  if (code === '22P02' || message.includes('invalid input syntax')) {
+    return 'Girilen bilgilerden biri geçersiz görünüyor. Lütfen formu kontrol edin.';
+  }
+
+  if (code === 'PGRST116') {
+    return 'Aradığınız kayıt bulunamadı veya erişim izniniz yok.';
+  }
+
+  if (status === '401' || message.toLocaleLowerCase('tr-TR').includes('jwt')) {
+    return 'Oturumunuz doğrulanamadı. Lütfen yeniden giriş yapın.';
+  }
+
+  if (status === '404') {
+    return 'İstenen kayıt veya servis bulunamadı. Sayfayı yenileyip tekrar deneyin.';
+  }
+
+  if (status === '409') {
+    return 'Bu işlem mevcut verilerle çakışıyor. Sayfayı yenileyip tekrar deneyin.';
+  }
+
+  if (status === '500' || status === '503') {
+    return 'Sunucu şu anda isteği tamamlayamadı. Biraz sonra tekrar deneyin.';
+  }
+
+  if (message === 'Failed to fetch' || message.toLocaleLowerCase('tr-TR').includes('network')) {
+    return 'Bağlantı kurulamadı. İnternet bağlantınızı veya Supabase erişimini kontrol edin.';
+  }
+
+  return message || 'Beklenmeyen bir veri hatası oluştu. Lütfen tekrar deneyin.';
+}
+
+export function getSupabaseTechnicalErrorDetails(error: unknown) {
+  const safeError = error as { message?: unknown; code?: unknown; status?: unknown };
   const parts = [
     typeof safeError.message === 'string' ? safeError.message : 'Bilinmeyen Supabase hatası',
     typeof safeError.code === 'string' ? `code: ${safeError.code}` : null,
