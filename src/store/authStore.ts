@@ -126,7 +126,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   profile: null,
   mode: isSupabaseConfigured ? 'supabase' : 'demo',
   initializeAuth: async () => {
-    if (get().isInitialized) {
+    if (get().isInitialized || get().isLoading) {
       return;
     }
 

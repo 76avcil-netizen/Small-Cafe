@@ -44,6 +44,11 @@ export const useConsumableStore = create<ConsumableState>((set, get) => ({
       return;
     }
 
+    const state = get();
+    if (state.isLoading && state.activeRestaurantId === restaurantId) {
+      return;
+    }
+
     set({ isLoading: true, error: null, activeRestaurantId: restaurantId });
 
     try {

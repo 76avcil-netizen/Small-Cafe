@@ -37,6 +37,11 @@ export const useOrderStore = create<OrderState>((set, get) => ({
       return;
     }
 
+    const state = get();
+    if (state.isLoading && state.activeRestaurantId === restaurantId) {
+      return;
+    }
+
     set({ isLoading: true, error: null, activeRestaurantId: restaurantId });
     try {
       const orders = await getOrdersByRestaurant(restaurantId);

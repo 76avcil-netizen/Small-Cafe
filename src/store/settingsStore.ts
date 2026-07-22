@@ -37,7 +37,7 @@ export const defaultSettings: AppSettings = {
   closingTime: '23:30',
 };
 
-export const useSettingsStore = create<SettingsState>((set) => ({
+export const useSettingsStore = create<SettingsState>((set, get) => ({
   settings: loadSettings(),
   dataSource: 'local',
   isLoading: false,
@@ -46,6 +46,11 @@ export const useSettingsStore = create<SettingsState>((set) => ({
   loadSettingsForRestaurant: async (restaurantId) => {
     if (!restaurantId) {
       set({ settings: loadSettings(), dataSource: 'local', activeRestaurantId: null, error: null });
+      return;
+    }
+
+    const state = get();
+    if (state.isLoading && state.activeRestaurantId === restaurantId) {
       return;
     }
 
