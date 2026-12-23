@@ -30,7 +30,7 @@
     "postcss": "latest",
     "tailwindcss": "^3.4.17",
     "typescript": "latest",
-    "vite": "^8.0.16",
+    "vite": "^8.4.5",
     "vitest": "^4.1.8"
   }
 }
